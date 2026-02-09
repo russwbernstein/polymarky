@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Polymarket Wave Scanner Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a1a;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', -apple-system, sans-serif;
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #1a1a3e 0%, #0d0d2b 100%);
+            padding: 20px 30px;
+            border-bottom: 1px solid #2a2a5a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .header h1 span {
+            color: #3498db;
+        }
+
+        .header-status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            font-size: 13px;
+            color: #888;
+        }
+
+        .live-dot {
+            width: 10px;
+            height: 10px;
+            background: #2ecc71;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            display: inline-block;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+        }
+
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            padding: 20px 30px;
+            background: #0f0f25;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #1a1a3e, #151535);
+            border: 1px solid #2a2a5a;
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .stat-card .value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .stat-card .label {
+            font-size: 11px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 4px;
+        }
+
+        .stat-card.spike .value { color: #2ecc71; }
+        .stat-card.dip .value { color: #e74c3c; }
+        .stat-card.high .value { color: #f39c12; }
+
+        .section {
+            padding: 20px 30px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #2a2a5a;
+        }
+
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 0 30px 20px;
+        }
+
+        .chart-card {
+            background: #111130;
+            border: 1px solid #2a2a5a;
+            border-radius: 10px;
+            padding: 15px;
+            min-height: 320px;
+        }
+
+        .chart-card.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .chart-card h3 {
+            font-size: 13px;
+            color: #aaa;
+            margin-bottom: 10px;
+            font-weight: 500;
+        }
+
+        .wave-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 0 30px 20px;
+        }
+
+        .wave-card {
+            background: #111130;
+            border: 1px solid #2a2a5a;
+            border-radius: 10px;
+            padding: 15px;
+            min-height: 350px;
+        }
+
+        .wave-card h3 {
+            font-size: 12px;
+            color: #ccc;
+            margin-bottom: 5px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .wave-blurb {
+            font-size: 11px;
+            color: #999;
+            margin-bottom: 10px;
+            line-height: 1.4;
+            padding: 8px;
+            background: rgba(52, 152, 219, 0.08);
+            border-left: 3px solid #3498db;
+            border-radius: 0 6px 6px 0;
+        }
+
+        .wave-blurb strong {
+            color: #3498db;
+        }
+
+        .live-feed {
+            padding: 0 30px 30px;
+        }
+
+        .feed-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .feed-table th {
+            background: #1a1a3e;
+            padding: 10px 12px;
+            text-align: left;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 10px;
+            border-bottom: 1px solid #2a2a5a;
+        }
+
+        .feed-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid #1a1a3a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 350px;
+        }
+
+        .feed-table tr:hover {
+            background: rgba(52, 152, 219, 0.05);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .badge.spike { background: rgba(46, 204, 113, 0.2); color: #2ecc71; }
+        .badge.dip { background: rgba(231, 76, 60, 0.2); color: #e74c3c; }
+        .badge.high { background: rgba(243, 156, 18, 0.2); color: #f39c12; }
+        .badge.medium { background: rgba(155, 89, 182, 0.2); color: #9b59b6; }
+
+        .countdown {
+            font-size: 11px;
+            color: #666;
+        }
+
+        .plotly-chart {
+            width: 100%;
+            height: 280px;
+        }
+
+        .wave-chart {
+            width: 100%;
+            height: 220px;
+        }
+
+        @media (max-width: 1200px) {
+            .chart-grid, .wave-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1><span>Polymarket</span> Wave Scanner Dashboard</h1>
+        <div class="header-status">
+            <span class="countdown" id="countdown">Refreshing in 60s</span>
+            <span><span class="live-dot"></span> Live</span>
+        </div>
+    </div>
+
+    <div class="stats-bar" id="stats-bar">
+        <div class="stat-card">
+            <div class="value" id="stat-total">--</div>
+            <div class="label">Total Signals</div>
+        </div>
+        <div class="stat-card spike">
+            <div class="value" id="stat-spikes">--</div>
+            <div class="label">Spikes (Sell)</div>
+        </div>
+        <div class="stat-card dip">
+            <div class="value" id="stat-dips">--</div>
+            <div class="label">Dips (Buy)</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="stat-markets">--</div>
+            <div class="label">Markets Tracked</div>
+        </div>
+        <div class="stat-card high">
+            <div class="value" id="stat-lasthour">--</div>
+            <div class="label">Last Hour</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="stat-ratio">--</div>
+            <div class="label">Spike Ratio</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">Overview Charts</div>
+    </div>
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3>Signals Per Hour (Stacked)</h3>
+            <div id="chart-hourly" class="plotly-chart"></div>
+        </div>
+        <div class="chart-card">
+            <h3>Spike Ratio Over Time (>0.5 = more spikes)</h3>
+            <div id="chart-ratio" class="plotly-chart"></div>
+        </div>
+        <div class="chart-card full-width">
+            <h3>Top Markets by Signal Count</h3>
+            <div id="chart-markets" class="plotly-chart" style="height: 400px;"></div>
+        </div>
+        <div class="chart-card">
+            <h3>Price Change Distribution (%)</h3>
+            <div id="chart-changes" class="plotly-chart"></div>
+        </div>
+        <div class="chart-card">
+            <h3>Volume ($K) vs Price Change (%)</h3>
+            <div id="chart-scatter" class="plotly-chart"></div>
+        </div>
+        <div class="chart-card">
+            <h3>Price Levels When Signals Fire</h3>
+            <div id="chart-prices" class="plotly-chart"></div>
+        </div>
+        <div class="chart-card">
+            <h3>Confidence by Signal Type</h3>
+            <div id="chart-confidence" class="plotly-chart"></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">Wave Patterns (Top 8 Markets)</div>
+    </div>
+
+    <div class="wave-grid" id="wave-grid">
+        <!-- Dynamically populated -->
+    </div>
+
+    <div class="section">
+        <div class="section-title">Live Signal Feed (Last 25)</div>
+    </div>
+
+    <div class="live-feed">
+        <table class="feed-table">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Signal</th>
+                    <th>Action</th>
+                    <th>Market</th>
+                    <th>Price</th>
+                    <th>Change</th>
+                    <th>Volume</th>
+                    <th>Confidence</th>
+                </tr>
+            </thead>
+            <tbody id="feed-body">
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const REFRESH_INTERVAL = 60; // seconds
+        let countdown = REFRESH_INTERVAL;
+        const plotlyLayout = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#aaa', size: 10 },
+            margin: { t: 10, b: 40, l: 50, r: 20 },
+            xaxis: { gridcolor: '#1a1a4a', linecolor: '#2a2a5a' },
+            yaxis: { gridcolor: '#1a1a4a', linecolor: '#2a2a5a' }
+        };
+        const plotlyConfig = { displayModeBar: false, responsive: true };
+
+        function formatNumber(n) {
+            if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+            if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+            return n.toString();
+        }
+
+        function shortenMarket(name, max = 55) {
+            return name.length > max ? name.substring(0, max) + '...' : name;
+        }
+
+        async function fetchJSON(url) {
+            const resp = await fetch(url);
+            return resp.json();
+        }
+
+        async function updateSummary() {
+            const data = await fetchJSON('/api/summary');
+            document.getElementById('stat-total').textContent = formatNumber(data.total_signals);
+            document.getElementById('stat-spikes').textContent = formatNumber(data.spikes);
+            document.getElementById('stat-dips').textContent = formatNumber(data.dips);
+            document.getElementById('stat-markets').textContent = data.unique_markets;
+            document.getElementById('stat-lasthour').textContent = data.last_hour_signals;
+            const ratio = data.total_signals > 0 ? (data.spikes / data.total_signals * 100).toFixed(1) : '0';
+            document.getElementById('stat-ratio').textContent = ratio + '%';
+        }
+
+        async function updateHourlyChart() {
+            const data = await fetchJSON('/api/hourly');
+            const hourLabels = data.hours.map(h => {
+                const d = new Date(h + 'Z');
+                return h.substring(11, 16);
+            });
+
+            const traces = [
+                {
+                    x: data.hours, y: data.dips, name: 'DIP (Buy)',
+                    type: 'bar', marker: { color: '#e74c3c' }
+                },
+                {
+                    x: data.hours, y: data.spikes, name: 'SPIKE (Sell)',
+                    type: 'bar', marker: { color: '#2ecc71' }
+                }
+            ];
+
+            const layout = {
+                ...plotlyLayout,
+                barmode: 'stack',
+                xaxis: { ...plotlyLayout.xaxis, tickangle: -45, dtick: 3, tickfont: { size: 8 } },
+                legend: { x: 0, y: 1.15, orientation: 'h', font: { size: 9 } },
+                showlegend: true
+            };
+
+            Plotly.newPlot('chart-hourly', traces, layout, plotlyConfig);
+        }
+
+        async function updateRatioChart() {
+            const data = await fetchJSON('/api/spike_ratio');
+
+            const trace = {
+                x: data.hours, y: data.ratios,
+                type: 'scatter', mode: 'lines+markers',
+                line: { color: '#3498db', width: 2 },
+                marker: { size: 4 },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(52, 152, 219, 0.1)'
+            };
+
+            const shapes = [{
+                type: 'line', x0: data.hours[0], x1: data.hours[data.hours.length - 1],
+                y0: 0.5, y1: 0.5,
+                line: { color: '#ffffff', width: 1, dash: 'dash' }
+            }];
+
+            const layout = {
+                ...plotlyLayout,
+                shapes,
+                yaxis: { ...plotlyLayout.yaxis, range: [0, 1], title: { text: 'Spike Ratio', font: { size: 10 } } },
+                xaxis: { ...plotlyLayout.xaxis, tickangle: -45, dtick: 3, tickfont: { size: 8 } },
+                showlegend: false,
+                annotations: [{
+                    x: data.hours[Math.floor(data.hours.length / 2)], y: 0.52,
+                    text: '50% line', showarrow: false, font: { size: 9, color: '#666' }
+                }]
+            };
+
+            Plotly.newPlot('chart-ratio', [trace], layout, plotlyConfig);
+        }
+
+        async function updateMarketsChart() {
+            const data = await fetchJSON('/api/top_markets');
+
+            const markets = data.map(d => shortenMarket(d.market));
+            const totals = data.map(d => d.total);
+            const colors = data.map(d => {
+                const r = d.spike_ratio;
+                const red = Math.round(255 * (1 - r));
+                const green = Math.round(255 * r);
+                return `rgb(${red}, ${green}, 50)`;
+            });
+
+            const trace = {
+                y: markets.reverse(),
+                x: totals.reverse(),
+                type: 'bar',
+                orientation: 'h',
+                marker: { color: colors.reverse() },
+                hovertemplate: data.reverse().map(d =>
+                    `<b>${d.market}</b><br>` +
+                    `Spikes: ${d.spikes} | Dips: ${d.dips}<br>` +
+                    `Avg Change: ${d.avg_change}%<br>` +
+                    `Price Range: ${d.min_price} - ${d.max_price}<br>` +
+                    `Avg Volume: $${formatNumber(d.avg_volume)}<extra></extra>`
+                )
+            };
+
+            const layout = {
+                ...plotlyLayout,
+                margin: { ...plotlyLayout.margin, l: 320 },
+                yaxis: { ...plotlyLayout.yaxis, tickfont: { size: 9 } },
+                showlegend: false
+            };
+
+            Plotly.newPlot('chart-markets', [trace], layout, plotlyConfig);
+        }
+
+        async function updateDistributions() {
+            const data = await fetchJSON('/api/price_distribution');
+
+            // Price change histogram
+            const traceSpike = {
+                x: data.spike_changes, type: 'histogram',
+                name: 'SPIKE', marker: { color: 'rgba(46, 204, 113, 0.6)' },
+                nbinsx: 50
+            };
+            const traceDip = {
+                x: data.dip_changes, type: 'histogram',
+                name: 'DIP', marker: { color: 'rgba(231, 76, 60, 0.6)' },
+                nbinsx: 50
+            };
+
+            const layoutChanges = {
+                ...plotlyLayout,
+                barmode: 'overlay',
+                xaxis: { ...plotlyLayout.xaxis, title: { text: 'Price Change %', font: { size: 10 } } },
+                legend: { x: 0.7, y: 0.95, font: { size: 9 } }
+            };
+
+            Plotly.newPlot('chart-changes', [traceSpike, traceDip], layoutChanges, plotlyConfig);
+
+            // Price levels histogram
+            const traceSpikeP = {
+                x: data.spike_prices.filter(p => p <= 0.5), type: 'histogram',
+                name: 'SPIKE', marker: { color: 'rgba(46, 204, 113, 0.6)' },
+                nbinsx: 40
+            };
+            const traceDipP = {
+                x: data.dip_prices.filter(p => p <= 0.5), type: 'histogram',
+                name: 'DIP', marker: { color: 'rgba(231, 76, 60, 0.6)' },
+                nbinsx: 40
+            };
+
+            const layoutPrices = {
+                ...plotlyLayout,
+                barmode: 'overlay',
+                xaxis: { ...plotlyLayout.xaxis, title: { text: 'Price (0-50c)', font: { size: 10 } } },
+                legend: { x: 0.7, y: 0.95, font: { size: 9 } }
+            };
+
+            Plotly.newPlot('chart-prices', [traceSpikeP, traceDipP], layoutPrices, plotlyConfig);
+        }
+
+        async function updateScatter() {
+            const data = await fetchJSON('/api/volume_scatter');
+
+            const spikes = data.filter(d => d.signal === 'SPIKE');
+            const dips = data.filter(d => d.signal === 'DIP');
+
+            const traceS = {
+                x: spikes.map(d => d.volume), y: spikes.map(d => d.change),
+                mode: 'markers', name: 'SPIKE',
+                marker: { color: 'rgba(46, 204, 113, 0.4)', size: 5 }
+            };
+            const traceD = {
+                x: dips.map(d => d.volume), y: dips.map(d => d.change),
+                mode: 'markers', name: 'DIP',
+                marker: { color: 'rgba(231, 76, 60, 0.4)', size: 5 }
+            };
+
+            const layout = {
+                ...plotlyLayout,
+                xaxis: { ...plotlyLayout.xaxis, title: { text: 'Volume ($K)', font: { size: 10 } } },
+                yaxis: { ...plotlyLayout.yaxis, title: { text: 'Change %', font: { size: 10 } } },
+                legend: { x: 0.7, y: 0.95, font: { size: 9 } },
+                shapes: [{
+                    type: 'line', x0: 0, x1: 1000, y0: 0, y1: 0,
+                    line: { color: '#444', dash: 'dash', width: 1 }
+                }]
+            };
+
+            Plotly.newPlot('chart-scatter', [traceS, traceD], layout, plotlyConfig);
+        }
+
+        async function updateConfidence() {
+            const data = await fetchJSON('/api/confidence');
+
+            const highTrace = {
+                x: ['SPIKE', 'DIP'],
+                y: [data.SPIKE_HIGH || 0, data.DIP_HIGH || 0],
+                name: 'HIGH',
+                type: 'bar',
+                marker: { color: '#f39c12' }
+            };
+
+            const medTrace = {
+                x: ['SPIKE', 'DIP'],
+                y: [data.SPIKE_MEDIUM || 0, data.DIP_MEDIUM || 0],
+                name: 'MEDIUM',
+                type: 'bar',
+                marker: { color: '#9b59b6' }
+            };
+
+            const layout = {
+                ...plotlyLayout,
+                barmode: 'group',
+                legend: { x: 0.6, y: 0.95, font: { size: 9 } }
+            };
+
+            Plotly.newPlot('chart-confidence', [highTrace, medTrace], layout, plotlyConfig);
+        }
+
+        async function updateWavePatterns() {
+            const data = await fetchJSON('/api/market_waves');
+            const grid = document.getElementById('wave-grid');
+            grid.innerHTML = '';
+
+            data.forEach((market, idx) => {
+                const card = document.createElement('div');
+                card.className = 'wave-card';
+
+                const title = shortenMarket(market.market, 70);
+                const blurbHtml = market.blurb
+                    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+                card.innerHTML = `
+                    <h3>${title}</h3>
+                    <div class="wave-blurb">${blurbHtml}</div>
+                    <div id="wave-chart-${idx}" style="width:100%; height:220px;"></div>
+                `;
+                grid.appendChild(card);
+            });
+
+            // Wait for DOM to fully render
+            await new Promise(r => setTimeout(r, 100));
+
+            for (let idx = 0; idx < data.length; idx++) {
+                const market = data[idx];
+                const chartDiv = document.getElementById(`wave-chart-${idx}`);
+
+                if (!chartDiv) {
+                    console.error(`Chart div wave-chart-${idx} not found`);
+                    continue;
+                }
+
+                const spikeIdx = [];
+                const dipIdx = [];
+                market.signals.forEach((s, i) => {
+                    if (s === 'SPIKE') spikeIdx.push(i);
+                    else dipIdx.push(i);
+                });
+
+                const lineTrace = {
+                    x: market.timestamps,
+                    y: market.prices,
+                    type: 'scatter', mode: 'lines',
+                    line: { color: '#3498db', width: 1.5 },
+                    showlegend: false,
+                    hovertemplate: 'Price: %{y:.4f}<br>Time: %{x}<extra></extra>'
+                };
+
+                const spikeTrace = {
+                    x: spikeIdx.map(i => market.timestamps[i]),
+                    y: spikeIdx.map(i => market.prices[i]),
+                    mode: 'markers', name: `SPIKE (${spikeIdx.length})`,
+                    marker: { color: '#2ecc71', size: 5 },
+                    hovertemplate: 'SPIKE: %{y:.4f}<br>%{x}<extra></extra>'
+                };
+
+                const dipTrace = {
+                    x: dipIdx.map(i => market.timestamps[i]),
+                    y: dipIdx.map(i => market.prices[i]),
+                    mode: 'markers', name: `DIP (${dipIdx.length})`,
+                    marker: { color: '#e74c3c', size: 5 },
+                    hovertemplate: 'DIP: %{y:.4f}<br>%{x}<extra></extra>'
+                };
+
+                const layout = {
+                    paper_bgcolor: 'rgba(0,0,0,0)',
+                    plot_bgcolor: 'rgba(0,0,0,0)',
+                    font: { color: '#aaa', size: 10 },
+                    margin: { t: 5, b: 35, l: 50, r: 10 },
+                    xaxis: { gridcolor: '#1a1a4a', linecolor: '#2a2a5a', tickangle: -30, tickfont: { size: 8 } },
+                    yaxis: { gridcolor: '#1a1a4a', linecolor: '#2a2a5a', tickfont: { size: 9 } },
+                    legend: { x: 0.6, y: 1.0, font: { size: 8 }, bgcolor: 'rgba(0,0,0,0)' },
+                    autosize: true
+                };
+
+                try {
+                    Plotly.newPlot(chartDiv, [lineTrace, spikeTrace, dipTrace], layout, { displayModeBar: false, responsive: true });
+                } catch (err) {
+                    console.error(`Error plotting wave-chart-${idx}:`, err);
+                }
+            }
+        }
+
+        async function updateFeed() {
+            const data = await fetchJSON('/api/recent_signals');
+            const tbody = document.getElementById('feed-body');
+            tbody.innerHTML = '';
+
+            data.forEach(sig => {
+                const tr = document.createElement('tr');
+                const time = sig.timestamp.substring(11, 19);
+                const change = parseFloat(sig.change).toFixed(1);
+                const vol = '$' + formatNumber(parseFloat(sig.volume));
+                const signalClass = sig.signal.toLowerCase();
+                const confClass = sig.confidence.toLowerCase();
+
+                tr.innerHTML = `
+                    <td style="color:#666">${time}</td>
+                    <td><span class="badge ${signalClass}">${sig.signal}</span></td>
+                    <td style="color:${sig.action === 'BUY' ? '#e74c3c' : '#2ecc71'}">${sig.action}</td>
+                    <td title="${sig.market}">${shortenMarket(sig.market, 50)}</td>
+                    <td>${parseFloat(sig.price).toFixed(4)}</td>
+                    <td style="color:${parseFloat(change) > 0 ? '#2ecc71' : '#e74c3c'}">${change}%</td>
+                    <td style="color:#888">${vol}</td>
+                    <td><span class="badge ${confClass}">${sig.confidence}</span></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function refreshAll() {
+            try {
+                await Promise.all([
+                    updateSummary(),
+                    updateHourlyChart(),
+                    updateRatioChart(),
+                    updateMarketsChart(),
+                    updateDistributions(),
+                    updateScatter(),
+                    updateConfidence(),
+                    updateWavePatterns(),
+                    updateFeed()
+                ]);
+            } catch (err) {
+                console.error('Refresh error:', err);
+            }
+            countdown = REFRESH_INTERVAL;
+        }
+
+        // Countdown timer
+        setInterval(() => {
+            countdown--;
+            if (countdown <= 0) {
+                refreshAll();
+            }
+            document.getElementById('countdown').textContent = `Refreshing in ${countdown}s`;
+        }, 1000);
+
+        // Initial load
+        refreshAll();
+    </script>
+</body>
+</html>

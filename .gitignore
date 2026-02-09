@@ -1,0 +1,40 @@
+# Python
+*.pyc
+__pycache__/
+.venv/
+venv/
+
+# Environment & secrets
+.env
+.env.*
+
+# Database & data
+*.db
+*.csv
+*.sqlite
+
+# OS
+NUL
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+.vs/
+
+# Images
+*.png
+
+# SQLite WAL/SHM
+*.db-wal
+*.db-shm
+
+# Lock files
+.~lock.*
+
+# Logs
+*.log
+
+# Claude Code local settings
+.claude/

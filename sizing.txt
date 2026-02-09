@@ -1,0 +1,46 @@
+Here are a few sizing frameworks that play nicely with Polymarket-style prices (0–1), short horizons, and your “flip + hedge + ladder” loop.
+1) Edge-based sizing (the cleanest “confidence” mapping)
+If you have any way to produce a confidence/probability estimate (even a crude one), size off edge:	•	Let q = current market price (e.g., 0.80)	•	Let p = your estimated probability the outcome resolves YES (your “confidence”)	•	Then edge = p - q
+A simple position size rule:
+size = base * clamp( edge / e0 , 0, max_mult )	•	e0 is the edge that earns you “full size” (like 0.03 or 0.05).	•	max_mult keeps you from going full galaxy-brain on one signal.
+Example: base=$1, e0=0.04, max_mult=5	•	If p=0.86 and q=0.80 → edge=0.06 → size ≈ $1 * 1.5 = $1.50	•	If p=0.81 and q=0.80 → edge=0.01 → size ≈ $0.25 (or skip entirely)
+This is the “confidence → dollars” bridge, without any fancy math.
+Important gotcha: if you don’t actually have a calibrated p, don’t pretend you do. Use the next method instead.
+2) “Score-based” sizing (when confidence is a heuristic, not a probability)
+If your “confidence” is really a combo of signals (momentum, order-book imbalance, spread, whatever), build a 0–100 score, then map score → size via buckets.
+Example buckets (simple, robust):	•	Score < 55: no trade	•	55–65: 0.5× base	•	65–75: 1× base	•	75–85: 2× base	•	85–100: 3× base
+This avoids fake precision and still gives you variation.
+3) Volatility + liquidity scaling (so you’re not “most confident” right when fills get toxic)
+In these 15-min markets, what often matters is microstructure: spreads, thin books, and fast flips.
+So scale size down when trading conditions are bad:
+size_adj = size * L * S
+Where:	•	L (liquidity factor): e.g. proportional to top-of-book depth or inverse of spread	•	Wide spread / low depth → L < 1	•	S (slippage factor): if your last N fills had bad slippage, reduce size
+This is “confidence, but only if the market lets me express it cheaply.”
+4) Fractional Kelly (the “grown-up” sizing rule, used carefully)
+If you can estimate:	•	your win probability p	•	your payoff odds (in Polymarket, roughly tied to price)	•	fees + slippage
+…then Kelly gives an “optimal” fraction of bankroll. In practice you use fractional Kelly (like 10–25% of Kelly), because your p is never as accurate as you wish.
+The vibe:	•	Higher edge → larger size	•	Higher uncertainty → smaller fraction	•	Always cap size
+This works best if you can backtest and estimate p and error bars.
+5) Inventory / exposure budgeting (especially relevant to your “buy both sides” behavior)
+Your strategy can accumulate exposure in weird ways because you:	•	enter one side at 80c	•	then if it goes against you to ~50c you buy both sides (you’re turning into a market-neutral-ish inventory holder)	•	then you ladder ±10% sells/rebuys
+That means your real risk is less “one trade” and more “how much total inventory do I have across unresolved 15-min markets.”
+So add a risk budget:	•	Max open exposure per market: E_market_max (e.g., $X)	•	Max total exposure across all markets: E_total_max	•	Max per side (YES/NO) exposure
+Then size new entries as:
+size = min(size_signal, remaining_budget)
+This prevents “death by a thousand $1 cuts” turning into “death by a thousand $5 cuts.”
+6) A practical hybrid that usually behaves well
+If you want something you can implement fast:	1.	Define base = $1	2.	Compute a confidence score C in [0,1] (however you do it)	3.	Compute a market-quality factor Q in [0,1] from spread/depth/slippage	4.	Let size multiplier be a curved function so it’s not linear (linear gets aggressive fast)
+Example multiplier curve (smooth, not twitchy):	•	mult = 0 if C < 0.55	•	else mult = 0.5 + 3*(C - 0.55)^2 (caps around ~3.5× depending)	•	size = base * mult * Q	•	Hard cap: size <= cap_per_trade	•	Hard cap: open_exposure_in_market <= cap_per_market
+Why the square? It keeps mid-confidence trades small and reserves big size for truly high-confidence setups.
+7) Avoid the classic trap: “confidence” secretly becomes martingale
+Your current system already has a loss-recovery flavor (not pure martingale, but it rhymes). The risk is: if you also scale size up after adverse movement, you can accidentally create “double martingale with extra steps.”
+Two safety rails:	•	Never increase size just because price moved against you.Increase size only if your edge increased (your p - q got better) and market conditions didn’t worsen.	•	Put a max number of ladders per market or a max notional per market.
+8) How to calibrate confidence without guessing
+If you have historical logs (and you should, because bots are adorable liars), you can calibrate confidence empirically:	•	Bucket trades by confidence score (or whatever proxy you have).	•	For each bucket, compute realized ROI / win rate / drawdown.	•	Resize buckets based on realized performance, not vibes.
+Even a dumb table like:	•	“When my score is 70–80, I make 0.8% per trade”	•	“When 80–90, I make 1.6% per trade”	•	“When 90–100, I make 1.7% per trade but with 2× variance”…will immediately tell you how aggressive you can be.
+⸻
+A solid default recommendation
+Use score buckets + liquidity scaling + strict exposure caps. It’s boring. It also survives contact with reality.
+If you later develop a genuinely calibrated probability (p) and can estimate error, graduate to fractional Kelly (small fraction) with the same caps.
+And yes: caps are the difference between “cute weekend ROI” and “why does my account look like it got hit by a cosmic ray?”
+If you implement just one thing: size = base × (confidence bucket) × (market-quality factor), with per-market and total exposure caps

@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Polymarket 15-Min Paper Trader</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: #0f172a; color: #e2e8f0; font-family: 'Courier New', monospace; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; }
+        .glow-green { text-shadow: 0 0 8px #22c55e; }
+        .glow-red { text-shadow: 0 0 8px #ef4444; }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="min-h-screen p-4">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center gap-3">
+                <h1 class="text-2xl font-bold text-white">POLYMARKET 15-MIN PAPER TRADER</h1>
+                <span id="live-indicator" class="flex items-center gap-1 text-sm">
+                    <span class="w-2 h-2 bg-green-500 rounded-full pulse"></span>
+                    <span class="text-green-400">LIVE</span>
+                </span>
+                <span id="utc-clock" class="text-sm text-slate-400 font-mono ml-2"></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="session-select" onchange="switchSession(this.value)"
+                    class="px-3 py-2 bg-slate-800 border border-slate-600 text-white rounded text-sm font-mono cursor-pointer">
+                    <option value="">Session #1</option>
+                </select>
+                <span id="session-badge" class="text-xs text-slate-400"></span>
+                <button onclick="toggleLive()" id="live-btn"
+                    class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded text-sm font-bold">
+                    LIVE: OFF
+                </button>
+                <button onclick="togglePause()" id="pause-btn"
+                    class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded text-sm font-bold">
+                    PAUSE
+                </button>
+                <button onclick="newSession()" id="reset-btn"
+                    class="px-4 py-2 bg-orange-700 hover:bg-orange-600 text-white rounded text-sm font-bold">
+                    NEW SESSION
+                </button>
+                <a href="/api/export" id="export-btn"
+                    class="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded text-sm font-bold inline-block">
+                    EXPORT CSV
+                </a>
+            </div>
+        </div>
+
+        <!-- Session Stats -->
+        <div class="card p-4 mb-6">
+            <h2 class="text-lg font-bold text-slate-300 mb-3">Session Stats</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4" id="stats-grid">
+                <div>
+                    <div class="text-xs text-slate-500">Trades</div>
+                    <div class="text-xl font-bold" id="stat-trades">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Wins</div>
+                    <div class="text-xl font-bold text-green-400" id="stat-wins">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Losses</div>
+                    <div class="text-xl font-bold text-red-400" id="stat-losses">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Win Rate</div>
+                    <div class="text-xl font-bold" id="stat-winrate">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Gross P&L</div>
+                    <div class="text-xl font-bold" id="stat-pnl">$0.00</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Est. Fees</div>
+                    <div class="text-xl font-bold text-orange-400" id="stat-fees">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Net P&L (after fees)</div>
+                    <div class="text-xl font-bold" id="stat-net-pnl">$0.00</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Net ROI</div>
+                    <div class="text-xl font-bold" id="stat-roi">0%</div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-3 pt-3 border-t border-slate-700">
+                <div>
+                    <div class="text-xs text-slate-500">Avg Win</div>
+                    <div class="text-sm font-bold text-green-400" id="stat-avgwin">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Avg Loss</div>
+                    <div class="text-sm font-bold text-red-400" id="stat-avgloss">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Best Trade</div>
+                    <div class="text-sm font-bold text-green-400" id="stat-best">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Worst Trade</div>
+                    <div class="text-sm font-bold text-red-400" id="stat-worst">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Conviction</div>
+                    <div class="text-sm font-bold" id="stat-conviction">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Ladder Profits</div>
+                    <div class="text-sm font-bold" id="stat-ladder">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Hedges</div>
+                    <div class="text-sm font-bold" id="stat-hedges">-</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Recoveries</div>
+                    <div class="text-sm font-bold" id="stat-recoveries">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Positions -->
+        <div class="card p-4 mb-6">
+            <h2 class="text-lg font-bold text-slate-300 mb-3">Active Positions (Live P&L)</h2>
+            <div id="active-positions">
+                <div class="text-slate-500 text-sm">No active positions</div>
+            </div>
+        </div>
+
+        <!-- Closed Positions -->
+        <div class="card p-4 mb-6">
+            <h2 class="text-lg font-bold text-slate-300 mb-3">Recent Closed Positions</h2>
+            <div id="closed-positions">
+                <div class="text-slate-500 text-sm">No closed positions yet</div>
+            </div>
+        </div>
+
+        <!-- Monitoring Markets -->
+        <div class="card p-4 mb-6">
+            <h2 class="text-lg font-bold text-slate-300 mb-3">Monitoring Markets (Waiting for Entry)</h2>
+            <div id="monitoring-markets">
+                <div class="text-slate-500 text-sm">Scanning...</div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="text-center text-xs text-slate-600 mt-4">
+            <span id="worker-status">Starting...</span>
+            &middot; Last refresh: <span id="last-refresh">-</span>
+            &middot; Scan #<span id="scan-count">0</span>
+        </div>
+    </div>
+
+    <script>
+    const REFRESH_MS = 5000;
+
+    function fmt$(val) {
+        if (val == null) return '-';
+        const n = Number(val);
+        const sign = n >= 0 ? '+' : '';
+        return `${sign}$${n.toFixed(2)}`;
+    }
+
+    function fmtPct(val) {
+        if (val == null) return '-';
+        const n = Number(val) * 100;
+        const sign = n >= 0 ? '+' : '';
+        return `${sign}${n.toFixed(1)}%`;
+    }
+
+    function fmtTime(seconds) {
+        if (seconds == null) return '-';
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}m ${s.toString().padStart(2, '0')}s`;
+    }
+
+    function pnlClass(val) {
+        if (val == null) return '';
+        return Number(val) >= 0 ? 'text-green-400' : 'text-red-400';
+    }
+
+    function pnlGlow(val) {
+        if (val == null) return '';
+        return Number(val) >= 0 ? 'glow-green' : 'glow-red';
+    }
+
+    function parseUTC(dbStr) {
+        // SQLite stores timestamps like "2026-02-06 03:58:52" (UTC, no zone).
+        // Append 'Z' so JS Date treats it as UTC, not local time.
+        if (!dbStr) return null;
+        const s = String(dbStr).trim();
+        if (s.endsWith('Z') || s.includes('+')) return new Date(s);
+        return new Date(s.replace(' ', 'T') + 'Z');
+    }
+
+    function timeAgo(dbStr) {
+        if (!dbStr) return '';
+        const d = parseUTC(dbStr);
+        if (!d || isNaN(d)) return '';
+        const now = new Date();
+        const diffMs = now - d;
+        if (diffMs < 0) return 'just now';
+        const mins = Math.floor(diffMs / 60000);
+        if (mins < 1) return 'just now';
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        return `${hrs}h ${mins % 60}m ago`;
+    }
+
+    async function fetchJSON(url) {
+        try {
+            const r = await fetch(url);
+            return await r.json();
+        } catch (e) {
+            console.error('Fetch error:', url, e);
+            return null;
+        }
+    }
+
+    async function refreshStats() {
+        const s = await fetchJSON('/api/stats');
+        if (!s) return;
+        document.getElementById('stat-trades').textContent = s.total_trades || 0;
+        document.getElementById('stat-wins').textContent = s.wins || 0;
+        document.getElementById('stat-losses').textContent = s.losses || 0;
+        document.getElementById('stat-winrate').textContent = s.closed_trades > 0 ? `${(s.win_rate * 100).toFixed(1)}%` : '-';
+
+        const grossPnl = s.total_pnl || 0;
+        const totalFees = s.total_fees || 0;
+        const netPnl = grossPnl - totalFees;
+        const netRoi = s.total_invested > 0 ? netPnl / s.total_invested : 0;
+
+        const pnlEl = document.getElementById('stat-pnl');
+        pnlEl.textContent = fmt$(grossPnl);
+        pnlEl.className = `text-xl font-bold ${pnlClass(grossPnl)} ${pnlGlow(grossPnl)}`;
+
+        document.getElementById('stat-fees').textContent = totalFees > 0 ? `-$${totalFees.toFixed(2)}` : '-';
+
+        const netEl = document.getElementById('stat-net-pnl');
+        netEl.textContent = fmt$(netPnl);
+        netEl.className = `text-xl font-bold ${pnlClass(netPnl)} ${pnlGlow(netPnl)}`;
+
+        const roiEl = document.getElementById('stat-roi');
+        roiEl.textContent = s.total_invested > 0 ? fmtPct(netRoi) : '-';
+        roiEl.className = `text-xl font-bold ${pnlClass(netRoi)}`;
+
+        document.getElementById('stat-avgwin').textContent = s.avg_win != null ? fmt$(s.avg_win) : '-';
+        document.getElementById('stat-avgloss').textContent = s.avg_loss != null ? fmt$(s.avg_loss) : '-';
+        document.getElementById('stat-best').textContent = s.best_trade != null ? fmt$(s.best_trade) : '-';
+        document.getElementById('stat-worst').textContent = s.worst_trade != null ? fmt$(s.worst_trade) : '-';
+
+        // Conviction stats
+        const convEl = document.getElementById('stat-conviction');
+        if (convEl) {
+            const ct = s.conviction_trades || 0;
+            const cw = s.conviction_wins || 0;
+            const cp = s.conviction_pnl || 0;
+            convEl.innerHTML = ct > 0
+                ? `<span class="text-purple-300">${ct} trades (${cw}W) ${fmt$(cp)}</span>`
+                : '<span class="text-slate-500">-</span>';
+        }
+
+        // Ladder stats
+        const ladderEl = document.getElementById('stat-ladder');
+        if (ladderEl) {
+            const lt = s.ladder_trades || 0;
+            const lp = s.total_ladder_pnl || 0;
+            ladderEl.innerHTML = lt > 0
+                ? `<span class="text-green-300">${lt} trades ${fmt$(lp)}</span>`
+                : '<span class="text-slate-500">-</span>';
+        }
+
+        // Hedge stats
+        const hedgeEl = document.getElementById('stat-hedges');
+        if (hedgeEl) {
+            const ht = s.hedge_trades || 0;
+            const hw = s.hedge_wins || 0;
+            const hp = s.hedge_pnl || 0;
+            const avgBuys = s.avg_hedge_buys ? s.avg_hedge_buys.toFixed(1) : '-';
+            hedgeEl.innerHTML = ht > 0
+                ? `<span class="text-orange-300">${ht} (${hw}W) ${fmt$(hp)} | avg ${avgBuys} buys</span>`
+                : '<span class="text-slate-500">-</span>';
+        }
+
+        // Recovery stats
+        const recovEl = document.getElementById('stat-recoveries');
+        if (recovEl) {
+            const rt = s.recovery_trades || 0;
+            const rw = s.recovery_wins || 0;
+            const rp = s.recovery_pnl || 0;
+            recovEl.innerHTML = rt > 0
+                ? `<span class="text-yellow-300">${rt} (${rw}W) ${fmt$(rp)}</span>`
+                : '<span class="text-slate-500">-</span>';
+        }
+    }
+
+    async function refreshActive() {
+        const positions = await fetchJSON('/api/positions/active');
+        const el = document.getElementById('active-positions');
+        if (!positions || positions.length === 0) {
+            el.innerHTML = '<div class="text-slate-500 text-sm">No active positions</div>';
+            return;
+        }
+
+        el.innerHTML = positions.map(p => {
+            const combined = (p.yes_current_price || 0) + (p.no_current_price || 0);
+            const combinedWarn = combined >= 1.10 ? 'text-yellow-400' : combined <= 1.03 ? 'text-green-400' : 'text-slate-300';
+            const realized = p.realized_pnl || 0;
+            const sells = p.ladder_sells || 0;
+
+            return `
+            <div class="border border-slate-700 rounded p-3 mb-2 fade-in">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <span class="font-bold text-white">${p.crypto || '?'}</span>
+                        ${p.strategy === 'CONVICTION' ? '<span class="text-xs bg-purple-600 text-white px-1 rounded ml-1">CONVICTION</span>' : ''}
+                        ${p.confidence_score != null ? `<span class="text-xs px-1 rounded ml-1 ${p.confidence_score >= 85 ? 'bg-green-700 text-green-200' : p.confidence_score >= 75 ? 'bg-blue-700 text-blue-200' : p.confidence_score >= 65 ? 'bg-slate-600 text-slate-200' : 'bg-slate-700 text-slate-400'}">${p.confidence_score}/100</span>` : ''}
+                        ${p.recovery_ladder ? '<span class="text-xs bg-yellow-600 text-white px-1 rounded ml-1 pulse">RECOVERY</span>' : ''}
+                        ${(p.conviction_buys || 1) > 1 && !p.recovery_ladder ? `<span class="text-xs bg-orange-600 text-white px-1 rounded ml-1">HEDGE x${p.conviction_buys}</span>` : ''}
+                        ${p.order_id ? '<span class="text-xs bg-red-600 text-white px-1 rounded ml-1 pulse">LIVE</span>' : ''}
+                        ${sells > 0 ? `<span class="text-xs bg-green-800 text-green-300 px-1 rounded ml-1">LADDER x${sells}</span>` : ''}
+                        <span class="text-slate-400 text-sm ml-2">${(p.market_question || '').substring(0, 60)}...</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-lg font-bold ${pnlClass(p.current_pnl)} ${pnlGlow(p.current_pnl)}">${fmt$(p.current_pnl)}</span>
+                        <span class="text-sm ${pnlClass(p.current_pnl_percent)} ml-1">(${fmtPct(p.current_pnl_percent)})</span>
+                    </div>
+                </div>
+                <div class="text-xs text-slate-400 mt-2 grid grid-cols-2 gap-2">
+                    ${p.strategy === 'CONVICTION'
+                        ? (p.recovery_ladder || (p.yes_shares > 0 && p.no_shares > 0)
+                            ? `<div>Entry: YES @ ${(p.yes_entry_price||0).toFixed(2)} (${(p.yes_shares||0).toFixed(1)} sh) + NO @ ${(p.no_entry_price||0).toFixed(2)} (${(p.no_shares||0).toFixed(1)} sh) | $${(p.total_cost||0).toFixed(2)} invested | ${p.recovery_ladder ? 'LADDERING' : 'Hold to resolution'}</div>`
+                            : `<div>Entry: ${p.yes_shares > 0 ? 'YES' : 'NO'} @ ${(p.yes_shares > 0 ? p.yes_entry_price : p.no_entry_price || 0).toFixed(2)} (${(p.yes_shares > 0 ? p.yes_shares : p.no_shares || 0).toFixed(1)} sh) | $${(p.total_cost||0).toFixed(2)} invested | Hold to resolution</div>`)
+                        : `<div>Entry: YES ${(p.yes_entry_price||0).toFixed(2)} (${(p.yes_shares||0).toFixed(1)} sh)
+                         | NO ${(p.no_entry_price||0).toFixed(2)} (${(p.no_shares||0).toFixed(1)} sh)</div>`
+                    }
+                    <div>Current: YES ${(p.yes_current_price||0).toFixed(2)} | NO ${(p.no_current_price||0).toFixed(2)}
+                         = <span class="${combinedWarn} font-bold">${combined.toFixed(2)}</span></div>
+                </div>
+                ${sells > 0 ? `<div class="text-xs text-green-400 mt-1">${sells} sell${sells > 1 ? 's' : ''} | ${fmt$(realized)} locked in | Entries updated to rebought prices</div>` : ''}
+            </div>`;
+        }).join('');
+    }
+
+    async function refreshClosed() {
+        const positions = await fetchJSON('/api/positions/closed?limit=20');
+        const el = document.getElementById('closed-positions');
+        if (!positions || positions.length === 0) {
+            el.innerHTML = '<div class="text-slate-500 text-sm">No closed positions yet</div>';
+            return;
+        }
+
+        el.innerHTML = positions.map(p => {
+            const icon = (p.final_pnl || 0) > 0 ? '<span class="text-green-400">W</span>' : '<span class="text-red-400">L</span>';
+            const realized = p.realized_pnl || 0;
+            const sells = p.ladder_sells || 0;
+            const exitBadge = sells > 0
+                ? `<span class="bg-green-800 text-green-300 px-1 rounded text-xs">LADDER x${sells}</span>`
+                : p.premium_captured ? '<span class="bg-yellow-800 text-yellow-300 px-1 rounded text-xs">PREMIUM</span>' : '';
+            const exitLabel = (p.exit_reason || '').replace(/_/g, ' ').toLowerCase();
+
+            return `
+            <div class="border border-slate-700/50 rounded p-2 mb-1 text-sm fade-in">
+                <div class="flex justify-between">
+                    <div>
+                        ${icon}
+                        <span class="font-bold text-white ml-1">${p.crypto || '?'}</span>
+                        ${p.strategy === 'CONVICTION' ? '<span class="text-xs bg-purple-600/60 text-purple-200 px-1 rounded ml-1">CONV</span>' : ''}
+                        ${p.confidence_score != null ? `<span class="text-xs bg-slate-600/60 text-slate-300 px-1 rounded ml-1">${p.confidence_score}</span>` : ''}
+                        ${p.total_cost ? `<span class="text-xs text-slate-400 ml-1">$${p.total_cost.toFixed(2)}</span>` : ''}
+                        ${p.recovery_ladder ? '<span class="text-xs bg-yellow-600/60 text-yellow-200 px-1 rounded ml-1">RECOVERY</span>' : ''}
+                        ${(p.conviction_buys || 1) > 1 && !p.recovery_ladder ? `<span class="text-xs bg-orange-600/60 text-orange-200 px-1 rounded ml-1">HEDGE x${p.conviction_buys}</span>` : ''}
+                        ${exitBadge}
+                        <span class="text-slate-400 ml-2">${(p.market_question || '').substring(0, 50)}...</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="font-bold ${pnlClass(p.final_pnl)}">${fmt$(p.final_pnl)}</span>
+                        <span class="${pnlClass(p.final_pnl_percent)} text-xs ml-1">(${fmtPct(p.final_pnl_percent)})</span>
+                        <span class="text-slate-600 text-xs ml-2">${timeAgo(p.resolution_time)}</span>
+                    </div>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">
+                    Winner: ${p.winner || '?'} | ${exitLabel}
+                    ${realized > 0 ? ` | <span class="text-green-400">ladder locked: ${fmt$(realized)}</span>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    async function refreshMonitoring() {
+        const markets = await fetchJSON('/api/markets/monitoring');
+        const el = document.getElementById('monitoring-markets');
+        if (!markets || markets.length === 0) {
+            el.innerHTML = '<div class="text-slate-500 text-sm">No 15-minute crypto markets found right now. Scanner is looking...</div>';
+            return;
+        }
+
+        el.innerHTML = markets.map(m => {
+            const readyIcon = m.ready ? '<span class="text-green-400 font-bold">READY</span>'
+                : m.hedge_eligible ? `<span class="text-orange-400 font-bold">HEDGE ${m.conviction_side}</span>`
+                : m.conviction_eligible ? `<span class="text-purple-400 font-bold">CONV ${m.conviction_side}</span>`
+                : '<span class="text-slate-500">waiting</span>';
+            const reasons = (m.reasons || []).join(', ');
+            const combinedColor = m.combined <= 1.03 ? 'text-green-400' : m.combined > 1.05 ? 'text-red-400' : 'text-yellow-400';
+
+            return `
+            <div class="border border-slate-700/50 rounded p-2 mb-1 text-sm">
+                <div class="flex justify-between">
+                    <div>
+                        <span class="font-bold text-white">${m.crypto}</span>
+                        <span class="text-slate-400 ml-2">${(m.question || '').substring(0, 55)}...</span>
+                    </div>
+                    <div class="text-right">${readyIcon}</div>
+                </div>
+                <div class="text-xs text-slate-400 mt-1">
+                    YES ${(m.yes_price||0).toFixed(2)} | NO ${(m.no_price||0).toFixed(2)}
+                    = <span class="${combinedColor} font-bold">${(m.combined||0).toFixed(2)}</span>
+                    | Spread: ${(m.spread||0).toFixed(2)}
+                    | Time: ${fmtTime(m.time_remaining)}
+                    ${reasons ? `<br><span class="text-slate-600">${reasons}</span>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    async function refreshWorkerStatus() {
+        const s = await fetchJSON('/api/status');
+        if (!s) return;
+
+        const indicator = document.getElementById('live-indicator');
+        const statusEl = document.getElementById('worker-status');
+        const scanEl = document.getElementById('scan-count');
+
+        if (s.paused) {
+            indicator.innerHTML = '<span class="w-2 h-2 bg-yellow-500 rounded-full"></span><span class="text-yellow-400">PAUSED</span>';
+            statusEl.textContent = 'Worker paused';
+            document.getElementById('pause-btn').textContent = 'RESUME';
+            document.getElementById('pause-btn').className = 'px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded text-sm font-bold';
+        } else if (s.running) {
+            indicator.innerHTML = '<span class="w-2 h-2 bg-green-500 rounded-full pulse"></span><span class="text-green-400">LIVE</span>';
+            statusEl.textContent = `Worker running | ${s.markets_found} markets | Session #${s.session_id || '?'}`;
+            document.getElementById('pause-btn').textContent = 'PAUSE';
+            document.getElementById('pause-btn').className = 'px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded text-sm font-bold';
+        } else {
+            indicator.innerHTML = '<span class="w-2 h-2 bg-red-500 rounded-full"></span><span class="text-red-400">OFFLINE</span>';
+            statusEl.textContent = 'Worker not running';
+        }
+
+        scanEl.textContent = s.scan_count || 0;
+        document.getElementById('last-refresh').textContent = new Date().toLocaleTimeString();
+
+        // Live mode button
+        const liveBtn = document.getElementById('live-btn');
+        if (s.live_mode) {
+            liveBtn.textContent = 'LIVE: ON';
+            liveBtn.className = 'px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded text-sm font-bold pulse';
+        } else {
+            liveBtn.textContent = 'LIVE: OFF';
+            liveBtn.className = 'px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded text-sm font-bold';
+        }
+    }
+
+    async function refreshAll() {
+        await Promise.all([
+            refreshStats(),
+            refreshActive(),
+            refreshClosed(),
+            refreshMonitoring(),
+            refreshWorkerStatus(),
+            refreshSessions(),
+        ]);
+    }
+
+    async function togglePause() {
+        await fetch('/api/pause', { method: 'POST' });
+        refreshWorkerStatus();
+    }
+
+    async function newSession() {
+        if (!confirm('Start a new session? Current session stats will be preserved.')) return;
+        const r = await fetch('/api/reset', { method: 'POST' });
+        const data = await r.json();
+        if (data.session_id) {
+            await refreshSessions();
+            const sel = document.getElementById('session-select');
+            sel.value = data.session_id;
+        }
+        refreshAll();
+    }
+
+    async function switchSession(sessionId) {
+        if (!sessionId) return;
+        await fetch(`/api/sessions/${sessionId}/select`, { method: 'POST' });
+        refreshAll();
+    }
+
+    async function refreshSessions() {
+        const sessions = await fetchJSON('/api/sessions');
+        const status = await fetchJSON('/api/status');
+        if (!sessions) return;
+        const currentId = status ? status.session_id : null;
+        const sel = document.getElementById('session-select');
+        const prevVal = sel.value;
+        sel.innerHTML = sessions.map(s => {
+            const dt = parseUTC(s.started_at);
+            const dateStr = dt ? dt.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '?';
+            const record = `${s.wins || 0}W-${s.losses || 0}L`;
+            const pnl = s.total_pnl ? (s.total_pnl >= 0 ? `+$${s.total_pnl.toFixed(2)}` : `-$${Math.abs(s.total_pnl).toFixed(2)}`) : '$0.00';
+            const active = (s.ended_at === null) ? ' (active)' : '';
+            return `<option value="${s.id}"${s.id == currentId ? ' selected' : ''}>#${s.id} -- ${dateStr} -- ${record} ${pnl}${active}</option>`;
+        }).join('');
+        // Show badge for active vs historical view
+        const badge = document.getElementById('session-badge');
+        const selectedId = parseInt(sel.value);
+        const activeSession = sessions.find(s => s.ended_at === null);
+        if (activeSession && selectedId !== activeSession.id) {
+            badge.textContent = '(viewing history)';
+            badge.className = 'text-xs text-yellow-400';
+        } else {
+            badge.textContent = '';
+            badge.className = 'text-xs text-slate-400';
+        }
+    }
+
+    async function toggleLive() {
+        const btn = document.getElementById('live-btn');
+        const wasOn = btn.textContent.includes('ON');
+        const msg = wasOn
+            ? 'Disable live trading? No new real orders will be placed.'
+            : 'Enable LIVE trading? Real CLOB orders will be placed with REAL MONEY on the next conviction entry.';
+        if (!confirm(msg)) return;
+        const r = await fetch('/api/live', { method: 'POST' });
+        const data = await r.json();
+        if (data.error) { alert(data.error); return; }
+        if (!wasOn && !data.live_mode) {
+            alert('Failed to enable live trading. Check that POLYMARKET_PRIVATE_KEY is set and py-clob-client is installed. See console for details.');
+        }
+        refreshWorkerStatus();
+    }
+
+    // UTC clock
+    function updateClock() {
+        const now = new Date();
+        const utc = now.toISOString().slice(11, 19);
+        const et = now.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' });
+        document.getElementById('utc-clock').textContent = `${utc} UTC / ${et} ET`;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // Initial load + auto-refresh
+    refreshAll();
+    setInterval(refreshAll, REFRESH_MS);
+    </script>
+</body>
+</html>

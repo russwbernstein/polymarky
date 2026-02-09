@@ -1,0 +1,2 @@
+select * 
+from polymarket_data.db.paper_positions
